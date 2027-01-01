@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Pocket Avatar 演示 · 单张照片开口说话</title>
+    <link rel="icon" href="data:," />
+    <meta name="description" content="Pocket Avatar 演示：选一个示例角色或上传自己的照片，输入文字，让它在浏览器里本地开口说话。" />
+    <script type="module" src="./lib/pocket-avatar.js"></script>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto; padding: 20px 16px 48px; max-width: 520px;
+        font: 16px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+        background: #14131a; color: #fff6e8;
+      }
+      h1 { font-size: 24px; letter-spacing: -0.02em; line-height: 1.2; margin: 4px 0 6px; }
+      .sub { color: #bdb6c9; margin: 0 0 16px; font-size: 14px; }
+      pocket-avatar { display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: 24px; overflow: hidden; background: #26242e; }
+      .card { background: #1c1b24; border: 1px solid #ffffff14; border-radius: 18px; padding: 14px; margin-top: 14px; }
+      .label { font-size: 13px; color: #bdb6c9; margin: 0 0 8px; }
+      .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+      .chips button { flex: 0 0 auto; background: #26242e; color: #fff6e8; border: 1px solid #ffffff22; font-weight: 500; padding: 8px 14px; }
+      .chips button.on { background: #ffc35c; color: #14131a; border-color: #ffc35c; }
+      select, input[type=text], textarea {
+        font: inherit; width: 100%; padding: 12px 14px; border-radius: 12px;
+        border: 1px solid #ffffff33; background: #26242e; color: inherit;
+      }
+      textarea { min-height: 84px; resize: vertical; }
+      button { font: inherit; padding: 12px 18px; border-radius: 12px; border: 0; background: #ffc35c; color: #14131a; font-weight: 650; cursor: pointer; }
+      button.ghost { background: #26242e; color: #fff6e8; border: 1px solid #ffffff33; font-weight: 500; }
+      button:disabled { opacity: 0.5; }
+      .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+      .row button { flex: 1 1 auto; }
+      .file { display: block; margin-top: 10px; }
+      input[type=file] { width: 100%; font-size: 14px; color: #bdb6c9; }
+      #status { margin: 12px 2px 0; font-size: 14px; color: #ffc35c; min-height: 1.5em; }
+      #status.err { color: #ff8f7a; }
+      .note { font-size: 13px; color: #9d96ab; margin-top: 18px; }
+      .note a { color: #ffc35c; }
+      .bar { height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; margin-top: 8px; display: none; }
+      .bar i { display: block; height: 100%; width: 0; background: #ffc35c; transition: width 0.2s; }
+    </style>
+  </head>
+  <body>
+    <h1>Pocket Avatar 演示</h1>
+    <p class="sub">单张照片变成会说话的数字人，全部在你的浏览器本地运行，照片不会上传。</p>
+
+    <pocket-avatar id="avatar" character="violet"></pocket-avatar>
+    <p id="status" role="status">正在加载角色…首次加载约 100 MB，之后会缓存在浏览器里。</p>
+    <div class="bar" id="bar"><i></i></div>
+
+    <div class="card">
+      <p class="label">选择示例角色</p>
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <select id="all" aria-label="全部角色"></select>
+      </div>
+      <div class="file">
+        <p class="label">或者上传自己的照片（请只用本人或已同意的人的照片；首次需要额外下载约 135 MB）</p>
+        <input id="photo" type="file" accept="image/*" aria-label="上传照片" />
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="label">输入要说的话（语音支持英文等 31 种语言，暂不支持中文）</p>
+      <textarea id="text" aria-label="要说的话">Hello! I am a Pocket Avatar. I live inside your browser, and nothing you upload leaves your phone.</textarea>
+      <div class="row">
+        <button id="speak">▶ 让它说话</button>
+        <button id="stop" class="ghost">■ 停止</button>
+      </div>
+      <div class="row">
+        <button class="ghost preset" data-t="Hi there! Nice to meet you.">打招呼</button>
+        <button class="ghost preset" data-t="Put it right here, and watch me talk.">示例句</button>
+        <button class="ghost preset" data-t="The weather is lovely today. Let us go for a walk!">再来一句</button>
+      </div>
+    </div>
+
+    <p class="note">
+      基于开源项目 <a href="https://github.com/kerpopule/pocket-avatar">kerpopule/pocket-avatar</a>（代码 Apache-2.0）。
+      Pocket Avatar by Steve Darlow, <a href="https://darlow.me">https://darlow.me</a>（模型与角色 CC BY 4.0）。
+      官方演示：<a href="https://darlow.me/avatar/">darlow.me/avatar</a>。
+    </p>
+
+    <script type="module">
+      const $ = id => document.getElementById(id);
+      const el = $('avatar'), status = $('status'), bar = $('bar'), fill = bar.querySelector('i');
+      const featured = ['violet', 'mara', 'leo', 'yuki', 'pixel', 'lin', 'grace', 'chip'];
+      let loading = true;
+      const say = (t, err) => { loading = false; status.textContent = t; status.classList.toggle('err', !!err); };
+      const progress = (what, share) => {
+        if (!loading) return;
+        if (share < 1) { bar.style.display = 'block'; fill.style.width = Math.round(share * 100) + '%'; say('正在加载 ' + what + '… ' + Math.round(share * 100) + '%'); }
+        else { bar.style.display = 'none'; }
+      };
+      el.addEventListener('progress', e => progress(e.detail.what, e.detail.share));
+      el.addEventListener('problem', e => say('出错了：' + (e.detail?.message || e.detail), true));
+
+      const mod = await import('./lib/pocket-avatar.js');
+      const chips = $('chips'), all = $('all');
+      let current = 'violet';
+      const mark = () => {
+        for (const b of chips.children) b.classList.toggle('on', b.dataset.id === current);
+        all.value = current;
+      };
+      for (const id of featured) {
+        const c = mod.characters.find(x => x.id === id); if (!c) continue;
+        const b = document.createElement('button'); b.textContent = c.name; b.dataset.id = id; chips.append(b);
+      }
+      for (const c of mod.characters) all.append(new Option(c.name, c.id));
+      mark();
+
+      try {
+        const why = await mod.missing(false);
+        if (why) say('这个浏览器可能无法运行：' + why + '。请用较新的 Safari、Chrome 或 Edge。', true);
+      } catch {}
+
+      el.ready.then(() => { if (!status.classList.contains('err')) say('准备好了。输入文字，点“让它说话”。'); bar.style.display = 'none'; })
+        .catch(e => say('加载失败：' + (e?.message || e), true));
+
+      async function pick(id) {
+        current = id; mark();
+        $('photo').value = '';
+        say('正在切换到 ' + id + '…');
+        try {
+          const a = await el.ready;
+          await a.change({ character: id });
+          say('已切换到 ' + id + '。');
+        } catch (e) { say('切换失败：' + (e?.message || e), true); }
+      }
+      chips.onclick = e => { const b = e.target.closest('button'); if (b) pick(b.dataset.id); };
+      all.onchange = () => pick(all.value);
+
+      $('photo').onchange = async e => {
+        const file = e.target.files[0]; if (!file) return;
+        current = ''; mark();
+        loading = true;
+        say('正在处理照片，第一次需要下载模型并计算，可能要几十秒…');
+        try {
+          const a = await el.ready;
+          await a.change({ photo: file, keep: file.name + ' ' + file.size, progress });
+          bar.style.display = 'none';
+          say('照片准备好了，点“让它说话”。');
+          await a.speak('Wait. Is that me? Oh, I love this!');
+        } catch (err) { bar.style.display = 'none'; say('照片处理失败：' + (err?.message || err), true); }
+      };
+
+      $('speak').onclick = async () => {
+        const t = $('text').value.trim(); if (!t) return;
+        say('正在说话…');
+        try { const a = await el.ready; await a.speak(t); say('说完了。'); }
+        catch (e) { say('说话失败：' + (e?.message || e), true); }
+      };
+      $('stop').onclick = async () => { try { (await el.ready).stop(); say('已停止。'); } catch {} };
+      for (const b of document.querySelectorAll('.preset')) b.onclick = () => { $('text').value = b.dataset.t; $('speak').click(); };
+    </script>
+  </body>
+</html>
